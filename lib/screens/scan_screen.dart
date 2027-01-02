@@ -98,13 +98,14 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
       await controller.stop();
     } catch (_) {}
     var delegated = false;
+    var redirectedHome = false;
     try {
       if (!mounted) return;
-      final json = await AppScope.of(context).api.scanQr(code: clean, manual: manual, redeemId: redeemId);
+      final state = AppScope.of(context);
+      final json = await state.api.scanQr(code: clean, manual: manual, redeemId: redeemId);
       if ('${json['status']}' == '2') {
         final tasks = apiList(json['tasks']);
         if (!mounted) return;
-        final state = AppScope.of(context);
         final chosen = await showModalBottomSheet<String>(
           context: context,
           backgroundColor: Colors.white,
@@ -176,18 +177,27 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
         if (mounted) showToast(context, apiMsg(json));
         return;
       }
-      await AppScope.of(context).refreshProfile();
+      await state.loadHome();
       if (!mounted) return;
+      final successMessage = _buildScanSuccessMessage(
+        json: json,
+        redeemId: redeemId,
+        activeTasks: state.tasks,
+        offers: state.offers,
+      );
       await showWinDialog(
         context,
-        title: 'Added to your wallet',
-        body: '+${s(json['points'], '0')} Points\n+₹${s(json['cash'], '0')} Instant Cash',
-        button: 'Done',
+        title: 'Success! 🎉',
+        body: successMessage,
+        button: 'OK',
       );
+      if (!mounted) return;
+      redirectedHome = true;
+      Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (e) {
       if (mounted) showToast(context, e.toString());
     } finally {
-      if (!delegated && mounted) {
+      if (!delegated && !redirectedHome && mounted) {
         setState(() {
           handling = false;
           hint = 'Hold the code inside the frame';
@@ -388,4 +398,71 @@ String _taskPreviewImage(
     if (item.id == id && item.image.isNotEmpty) return item.image;
   }
   return '';
+}
+
+String _formatScanValue(dynamic raw) {
+  final text = s(raw, '0');
+  final value = double.tryParse(text);
+  if (value == null) return '0';
+  if (value == value.roundToDouble()) return value.toInt().toString();
+  return text;
+}
+
+String _buildScanSuccessMessage({
+  required Map<String, dynamic> json,
+  required String? redeemId,
+  required List<OfferItem> activeTasks,
+  required List<OfferItem> offers,
+}) {
+  final scanPointsFormatted = _formatScanValue(json['points']);
+  final scanCash = s(json['cash'], '0');
+  final appliedFlag = s(json['task_applied']) == '1' || s(json['applied_to_task']) == '1';
+  final usedNowRaw = s(
+    json['points_applied'],
+    s(json['applied_points'], s(json['task_points'])),
+  );
+  final hasAppliedPoints = usedNowRaw.isNotEmpty && (double.tryParse(usedNowRaw) ?? 0) > 0;
+  final appliedToTask = (redeemId != null && redeemId.isNotEmpty) || appliedFlag || hasAppliedPoints;
+
+  if (appliedToTask) {
+    final usedNow = usedNowRaw.isNotEmpty ? _formatScanValue(usedNowRaw) : scanPointsFormatted;
+    var namePart = s(json['task_name'], s(json['redeem_name'], s(json['offer_name'])));
+    if (namePart.isEmpty && redeemId != null && redeemId.isNotEmpty) {
+      for (final item in activeTasks) {
+        if (item.id == redeemId && item.name.isNotEmpty) {
+          namePart = item.name;
+          break;
+        }
+      }
+      if (namePart.isEmpty) {
+        for (final item in offers) {
+          if (item.id == redeemId && item.name.isNotEmpty) {
+            namePart = item.name;
+            break;
+          }
+        }
+      }
+    }
+    if (namePart.isEmpty) namePart = 'Task';
+    return '$scanPointsFormatted points added to your wallet.\n'
+        '$usedNow points were applied to your task "$namePart".\n'
+        '₹$scanCash have been added to your wallet.';
+  }
+
+  final hasPoints = (double.tryParse(scanPointsFormatted) ?? 0) > 0;
+  final hasCash = (double.tryParse(scanCash) ?? 0) > 0;
+
+  if (hasPoints && hasCash) {
+    return 'Congratulations! Your QR scan was successful.\n'
+        '$scanPointsFormatted points and ₹$scanCash '
+        'have been added to your wallet.';
+  } else if (hasPoints && !hasCash) {
+    return 'Congratulations! $scanPointsFormatted points '
+        'have been credited to your wallet.';
+  } else if (!hasPoints && hasCash) {
+    return 'Congratulations! ₹$scanCash insta cash '
+        'has been credited to your wallet.';
+  } else {
+    return 'Congratulations! Your QR scan was successful.';
+  }
 }

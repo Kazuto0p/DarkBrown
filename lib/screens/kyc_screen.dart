@@ -175,8 +175,11 @@ class _KycScreenState extends State<KycScreen> {
     final u = state.user;
     final pending = u?.kycPending == '1' && u?.kycStatus != '1';
     final approved = u?.kycStatus == '1';
+    final kycLocked = approved;
     final identityLocked = approved;
     final typeLocked = approved;
+    final bankLocked = u?.bankEditable == '0';
+    final referralLocked = u?.referralEditable == '0';
     return Scaffold(
       body: PageGround(
         child: Column(
@@ -206,7 +209,9 @@ class _KycScreenState extends State<KycScreen> {
                               ),
                               child: Text(
                                 approved
-                                    ? 'Aadhaar, PAN and Aadhaar images are locked. Bank details can still be updated.'
+                                    ? (bankLocked
+                                        ? 'KYC verified. Your verified details are locked.'
+                                        : 'KYC verified. Profile and identity fields are locked. Bank details can still be updated.')
                                     : (u?.message.isNotEmpty == true ? u!.message : 'Complete your KYC to start scanning and earning.'),
                                 style: const TextStyle(color: Color(0xFF5A3323), height: 1.5),
                               ),
@@ -220,18 +225,21 @@ class _KycScreenState extends State<KycScreen> {
                             ),
                             const SizedBox(height: 8),
                             const Center(child: Text('Tap photo to change', style: TextStyle(color: AppColors.mute, fontSize: 12.5))),
-                            AppField(label: 'Full Name', controller: name),
-                            AppField(label: 'Email Address', controller: email, keyboardType: TextInputType.emailAddress),
+                            AppField(label: 'Full Name', controller: name, enabled: !kycLocked),
+                            AppField(label: 'Email Address', controller: email, enabled: !kycLocked, keyboardType: TextInputType.emailAddress),
                             AppField(label: 'Mobile Number', controller: phone, enabled: false, keyboardType: TextInputType.phone),
-                            AppField(label: 'Date of Birth (YYYY-MM-DD)', controller: dob),
+                            AppField(label: 'Date of Birth (YYYY-MM-DD)', controller: dob, enabled: !kycLocked),
                             if (!widget.edit) ...[
-                              AppField(label: 'Address', controller: address),
+                              AppField(label: 'Address', controller: address, enabled: !kycLocked),
                               const SizedBox(height: 18),
                               const Text('User type', style: TextStyle(fontSize: 13, color: AppColors.mute)),
                               const SizedBox(height: 8),
                               DropdownButtonFormField<String>(
                                 key: ValueKey('user-type-$userType'),
                                 initialValue: userType,
+                                icon: typeLocked
+                                    ? const Icon(Icons.lock_outline_rounded, size: 18, color: AppColors.mute)
+                                    : null,
                                 items: const [
                                   DropdownMenuItem(value: 'painter', child: Text('Painter')),
                                   DropdownMenuItem(value: 'contractor', child: Text('Contractor')),
@@ -239,7 +247,7 @@ class _KycScreenState extends State<KycScreen> {
                                 onChanged: typeLocked ? null : (v) => setState(() => userType = v ?? 'painter'),
                                 decoration: InputDecoration(
                                   filled: true,
-                                  fillColor: const Color(0xFFFCF9F7),
+                                  fillColor: typeLocked ? const Color(0xFFF3EEEA) : const Color(0xFFFCF9F7),
                                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
                                 ),
                               ),
@@ -250,30 +258,35 @@ class _KycScreenState extends State<KycScreen> {
                                 DropdownButtonFormField<String>(
                                   key: ValueKey('state-$stateId'),
                                   initialValue: states.any((s) => s.id == stateId) ? stateId : null,
+                                  icon: kycLocked
+                                      ? const Icon(Icons.lock_outline_rounded, size: 18, color: AppColors.mute)
+                                      : null,
                                   items: states.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name))).toList(),
-                                  onChanged: (v) async {
-                                    if (v == null) return;
-                                    setState(() {
-                                      stateId = v;
-                                      districtId = null;
-                                      talukId = null;
-                                      districts = [];
-                                      taluks = [];
-                                    });
-                                    districts = await state.api.getDistricts(stateId: v);
-                                    if (mounted) setState(() {});
-                                  },
+                                  onChanged: kycLocked
+                                      ? null
+                                      : (v) async {
+                                          if (v == null) return;
+                                          setState(() {
+                                            stateId = v;
+                                            districtId = null;
+                                            talukId = null;
+                                            districts = [];
+                                            taluks = [];
+                                          });
+                                          districts = await state.api.getDistricts(stateId: v);
+                                          if (mounted) setState(() {});
+                                        },
                                   decoration: InputDecoration(
                                     filled: true,
-                                    fillColor: const Color(0xFFFCF9F7),
+                                    fillColor: kycLocked ? const Color(0xFFF3EEEA) : const Color(0xFFFCF9F7),
                                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
                                   ),
                                 ),
                               ],
-                              AppField(label: 'City', controller: city),
-                              AppField(label: 'Pincode', controller: pincode, keyboardType: TextInputType.number),
-                              AppField(label: 'Location', controller: location),
-                              AppField(label: 'Work location', controller: work),
+                              AppField(label: 'City', controller: city, enabled: !kycLocked),
+                              AppField(label: 'Pincode', controller: pincode, enabled: !kycLocked, keyboardType: TextInputType.number),
+                              AppField(label: 'Location', controller: location, enabled: !kycLocked),
+                              AppField(label: 'Work location', controller: work, enabled: !kycLocked),
                             ],
                             const SizedBox(height: 18),
                             const Text('District', style: TextStyle(fontSize: 13, color: AppColors.mute)),
@@ -281,21 +294,26 @@ class _KycScreenState extends State<KycScreen> {
                             DropdownButtonFormField<String>(
                               key: ValueKey('district-$districtId'),
                               initialValue: districts.any((d) => d.id == districtId) ? districtId : null,
+                              icon: kycLocked
+                                  ? const Icon(Icons.lock_outline_rounded, size: 18, color: AppColors.mute)
+                                  : null,
                               items: districts.map((d) => DropdownMenuItem(value: d.id, child: Text(d.name))).toList(),
-                              onChanged: (v) async {
-                                setState(() {
-                                  districtId = v;
-                                  talukId = null;
-                                  taluks = [];
-                                });
-                                if (v != null) {
-                                  taluks = await state.api.getTaluks(districtId: v);
-                                  if (mounted) setState(() {});
-                                }
-                              },
+                              onChanged: kycLocked
+                                  ? null
+                                  : (v) async {
+                                      setState(() {
+                                        districtId = v;
+                                        talukId = null;
+                                        taluks = [];
+                                      });
+                                      if (v != null) {
+                                        taluks = await state.api.getTaluks(districtId: v);
+                                        if (mounted) setState(() {});
+                                      }
+                                    },
                               decoration: InputDecoration(
                                 filled: true,
-                                fillColor: const Color(0xFFFCF9F7),
+                                fillColor: kycLocked ? const Color(0xFFF3EEEA) : const Color(0xFFFCF9F7),
                                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
                               ),
                             ),
@@ -305,11 +323,14 @@ class _KycScreenState extends State<KycScreen> {
                             DropdownButtonFormField<String>(
                               key: ValueKey('taluk-$districtId-$talukId'),
                               initialValue: taluks.any((t) => t.id == talukId) ? talukId : null,
+                              icon: kycLocked
+                                  ? const Icon(Icons.lock_outline_rounded, size: 18, color: AppColors.mute)
+                                  : null,
                               items: taluks.map((t) => DropdownMenuItem(value: t.id, child: Text(t.name))).toList(),
-                              onChanged: (v) => setState(() => talukId = v),
+                              onChanged: kycLocked ? null : (v) => setState(() => talukId = v),
                               decoration: InputDecoration(
                                 filled: true,
-                                fillColor: const Color(0xFFFCF9F7),
+                                fillColor: kycLocked ? const Color(0xFFF3EEEA) : const Color(0xFFFCF9F7),
                                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
                               ),
                             ),
@@ -341,18 +362,18 @@ class _KycScreenState extends State<KycScreen> {
                                 ),
                               ],
                             ),
-                            AppField(label: 'Bank Name', controller: bank, enabled: u?.bankEditable != '0'),
-                            AppField(label: 'Account Number', controller: account, enabled: u?.bankEditable != '0', keyboardType: TextInputType.number),
-                            AppField(label: 'IFSC Code', controller: ifsc, enabled: u?.bankEditable != '0'),
+                            AppField(label: 'Bank Name', controller: bank, enabled: !bankLocked),
+                            AppField(label: 'Account Number', controller: account, enabled: !bankLocked, keyboardType: TextInputType.number),
+                            AppField(label: 'IFSC Code', controller: ifsc, enabled: !bankLocked),
                             if (!widget.edit) ...[
-                              AppField(label: 'Nominee', controller: nominee),
-                              AppField(label: 'Nominee address', controller: nomineeAddress),
-                              AppField(label: 'Relation', controller: relation),
+                              AppField(label: 'Nominee', controller: nominee, enabled: !kycLocked),
+                              AppField(label: 'Nominee address', controller: nomineeAddress, enabled: !kycLocked),
+                              AppField(label: 'Relation', controller: relation, enabled: !kycLocked),
                             ],
                             AppField(
                               label: 'Referral Code (Optional)',
                               controller: referral,
-                              enabled: u?.referralEditable != '0',
+                              enabled: !referralLocked,
                             ),
                             const Padding(
                               padding: EdgeInsets.only(top: 10),
@@ -490,7 +511,22 @@ class _AadhaarUpload extends StatelessWidget {
                     fit: StackFit.expand,
                     children: [
                       AppImage(preview, fit: BoxFit.cover),
-                      if (!locked)
+                      if (locked)
+                        const Positioned(
+                          top: 8,
+                          right: 8,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Color(0xCCFFFFFF),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Padding(
+                              padding: EdgeInsets.all(6),
+                              child: Icon(Icons.lock_outline_rounded, size: 16, color: AppColors.mute),
+                            ),
+                          ),
+                        )
+                      else
                         const Align(
                           alignment: Alignment.bottomCenter,
                           child: ColoredBox(

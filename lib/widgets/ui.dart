@@ -288,6 +288,9 @@ class AppField extends StatelessWidget {
               counterText: '',
               hintText: hint,
               prefixIcon: prefix,
+              suffixIcon: !enabled
+                  ? const Icon(Icons.lock_outline_rounded, size: 18, color: AppColors.mute)
+                  : null,
               filled: true,
               fillColor: enabled ? const Color(0xFFFCF9F7) : const Color(0xFFF3EEEA),
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
