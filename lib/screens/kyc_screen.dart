@@ -20,6 +20,7 @@ class KycScreen extends StatefulWidget {
 class _KycScreenState extends State<KycScreen> {
   final name = TextEditingController();
   final email = TextEditingController();
+  final phone = TextEditingController();
   final dob = TextEditingController();
   final address = TextEditingController();
   final city = TextEditingController();
@@ -68,6 +69,7 @@ class _KycScreenState extends State<KycScreen> {
       if (u != null) {
         name.text = u.name;
         email.text = u.email;
+        phone.text = u.phone.isNotEmpty ? u.phone : state.phone;
         dob.text = u.dateOfBirth;
         address.text = u.address;
         city.text = u.city;
@@ -98,7 +100,7 @@ class _KycScreenState extends State<KycScreen> {
 
   @override
   void dispose() {
-    for (final c in [name, email, dob, address, city, pincode, location, work, aadhaar, pan, bank, account, ifsc, nominee, nomineeAddress, relation, referral]) {
+    for (final c in [name, email, phone, dob, address, city, pincode, location, work, aadhaar, pan, bank, account, ifsc, nominee, nomineeAddress, relation, referral]) {
       c.dispose();
     }
     super.dispose();
@@ -220,56 +222,59 @@ class _KycScreenState extends State<KycScreen> {
                             const Center(child: Text('Tap photo to change', style: TextStyle(color: AppColors.mute, fontSize: 12.5))),
                             AppField(label: 'Full Name', controller: name),
                             AppField(label: 'Email Address', controller: email, keyboardType: TextInputType.emailAddress),
+                            AppField(label: 'Mobile Number', controller: phone, enabled: false, keyboardType: TextInputType.phone),
                             AppField(label: 'Date of Birth (YYYY-MM-DD)', controller: dob),
-                            AppField(label: 'Address', controller: address),
-                            const SizedBox(height: 18),
-                            const Text('User type', style: TextStyle(fontSize: 13, color: AppColors.mute)),
-                            const SizedBox(height: 8),
-                            DropdownButtonFormField<String>(
-                              key: ValueKey('user-type-$userType'),
-                              initialValue: userType,
-                              items: const [
-                                DropdownMenuItem(value: 'painter', child: Text('Painter')),
-                                DropdownMenuItem(value: 'contractor', child: Text('Contractor')),
-                              ],
-                              onChanged: typeLocked ? null : (v) => setState(() => userType = v ?? 'painter'),
-                              decoration: InputDecoration(
-                                filled: true,
-                                fillColor: const Color(0xFFFCF9F7),
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-                              ),
-                            ),
-                            if (states.isNotEmpty) ...[
+                            if (!widget.edit) ...[
+                              AppField(label: 'Address', controller: address),
                               const SizedBox(height: 18),
-                              const Text('State', style: TextStyle(fontSize: 13, color: AppColors.mute)),
+                              const Text('User type', style: TextStyle(fontSize: 13, color: AppColors.mute)),
                               const SizedBox(height: 8),
                               DropdownButtonFormField<String>(
-                                key: ValueKey('state-$stateId'),
-                                initialValue: states.any((s) => s.id == stateId) ? stateId : null,
-                                items: states.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name))).toList(),
-                                onChanged: (v) async {
-                                  if (v == null) return;
-                                  setState(() {
-                                    stateId = v;
-                                    districtId = null;
-                                    talukId = null;
-                                    districts = [];
-                                    taluks = [];
-                                  });
-                                  districts = await state.api.getDistricts(stateId: v);
-                                  if (mounted) setState(() {});
-                                },
+                                key: ValueKey('user-type-$userType'),
+                                initialValue: userType,
+                                items: const [
+                                  DropdownMenuItem(value: 'painter', child: Text('Painter')),
+                                  DropdownMenuItem(value: 'contractor', child: Text('Contractor')),
+                                ],
+                                onChanged: typeLocked ? null : (v) => setState(() => userType = v ?? 'painter'),
                                 decoration: InputDecoration(
                                   filled: true,
                                   fillColor: const Color(0xFFFCF9F7),
                                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
                                 ),
                               ),
+                              if (states.isNotEmpty) ...[
+                                const SizedBox(height: 18),
+                                const Text('State', style: TextStyle(fontSize: 13, color: AppColors.mute)),
+                                const SizedBox(height: 8),
+                                DropdownButtonFormField<String>(
+                                  key: ValueKey('state-$stateId'),
+                                  initialValue: states.any((s) => s.id == stateId) ? stateId : null,
+                                  items: states.map((s) => DropdownMenuItem(value: s.id, child: Text(s.name))).toList(),
+                                  onChanged: (v) async {
+                                    if (v == null) return;
+                                    setState(() {
+                                      stateId = v;
+                                      districtId = null;
+                                      talukId = null;
+                                      districts = [];
+                                      taluks = [];
+                                    });
+                                    districts = await state.api.getDistricts(stateId: v);
+                                    if (mounted) setState(() {});
+                                  },
+                                  decoration: InputDecoration(
+                                    filled: true,
+                                    fillColor: const Color(0xFFFCF9F7),
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                                  ),
+                                ),
+                              ],
+                              AppField(label: 'City', controller: city),
+                              AppField(label: 'Pincode', controller: pincode, keyboardType: TextInputType.number),
+                              AppField(label: 'Location', controller: location),
+                              AppField(label: 'Work location', controller: work),
                             ],
-                            AppField(label: 'City', controller: city),
-                            AppField(label: 'Pincode', controller: pincode, keyboardType: TextInputType.number),
-                            AppField(label: 'Location', controller: location),
-                            AppField(label: 'Work location', controller: work),
                             const SizedBox(height: 18),
                             const Text('District', style: TextStyle(fontSize: 13, color: AppColors.mute)),
                             const SizedBox(height: 8),
@@ -339,9 +344,11 @@ class _KycScreenState extends State<KycScreen> {
                             AppField(label: 'Bank Name', controller: bank, enabled: u?.bankEditable != '0'),
                             AppField(label: 'Account Number', controller: account, enabled: u?.bankEditable != '0', keyboardType: TextInputType.number),
                             AppField(label: 'IFSC Code', controller: ifsc, enabled: u?.bankEditable != '0'),
-                            AppField(label: 'Nominee', controller: nominee),
-                            AppField(label: 'Nominee address', controller: nomineeAddress),
-                            AppField(label: 'Relation', controller: relation),
+                            if (!widget.edit) ...[
+                              AppField(label: 'Nominee', controller: nominee),
+                              AppField(label: 'Nominee address', controller: nomineeAddress),
+                              AppField(label: 'Relation', controller: relation),
+                            ],
                             AppField(
                               label: 'Referral Code (Optional)',
                               controller: referral,
