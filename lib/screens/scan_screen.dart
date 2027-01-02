@@ -3,6 +3,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../api/api_client.dart';
 import '../main.dart';
+import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
 
@@ -103,18 +104,66 @@ class _ScanScreenState extends State<ScanScreen> with SingleTickerProviderStateM
       if ('${json['status']}' == '2') {
         final tasks = apiList(json['tasks']);
         if (!mounted) return;
+        final state = AppScope.of(context);
         final chosen = await showModalBottomSheet<String>(
           context: context,
-          builder: (ctx) => ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              const Text('Choose a task', style: TextStyle(fontSize: 19)),
-              const SizedBox(height: 12),
-              ...tasks.map((t) => ListTile(
-                    title: Text(s(t['redeem_name'])),
-                    onTap: () => Navigator.pop(ctx, s(t['redeem_id'])),
-                  )),
-            ],
+          backgroundColor: Colors.white,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+          ),
+          builder: (ctx) => SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE3D3C9),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('Choose a task', style: TextStyle(fontSize: 19)),
+                  const SizedBox(height: 12),
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: tasks.length,
+                      separatorBuilder: (_, __) => const Divider(color: AppColors.line, height: 1),
+                      itemBuilder: (_, i) {
+                        final t = tasks[i];
+                        final id = s(t['redeem_id'], s(t['id']));
+                        final name = s(t['redeem_name'], s(t['name']));
+                        final img = _taskPreviewImage(t, id, state.tasks, state.offers);
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                          leading: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: AppImage(
+                              img,
+                              fallback: offerArt(name),
+                              width: 52,
+                              height: 52,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          title: Text(name, style: const TextStyle(fontSize: 15)),
+                          trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.mute),
+                          onTap: () => Navigator.pop(ctx, id),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         );
         if (chosen != null) {
@@ -322,4 +371,21 @@ class _ManualCodeSheetState extends State<_ManualCodeSheet> {
       ),
     );
   }
+}
+
+String _taskPreviewImage(
+  Map<String, dynamic> task,
+  String id,
+  List<OfferItem> activeTasks,
+  List<OfferItem> offers,
+) {
+  final direct = s(task['img'], s(task['prodimg'], s(task['image'])));
+  if (direct.isNotEmpty) return direct;
+  for (final item in activeTasks) {
+    if (item.id == id && item.image.isNotEmpty) return item.image;
+  }
+  for (final item in offers) {
+    if (item.id == id && item.image.isNotEmpty) return item.image;
+  }
+  return '';
 }
